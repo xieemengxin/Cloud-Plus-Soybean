@@ -409,4 +409,34 @@ public class RemoteUserServiceImpl implements RemoteUserService {
         return StreamUtils.toMap(list, SysUser::getUserId, SysUser::getNickName);
     }
 
+    /**
+     * 通过用户ID查询 TOTP 动态口令密钥
+     *
+     * @param userId 用户ID
+     * @return Base32 编码的 TOTP 密钥，未绑定时返回 null
+     */
+    @Override
+    public String selectTotpSecretById(Long userId) {
+        SysUser user = DataPermissionHelper.ignore(() -> userMapper.lambda()
+            .select(SysUser::getUserId, SysUser::getTotpSecret)
+            .eq(SysUser::getUserId, userId)
+            .one());
+        return ObjectUtil.isNull(user) ? null : user.getTotpSecret();
+    }
+
+    /**
+     * 更新用户 TOTP 动态口令密钥（绑定或重置）
+     *
+     * @param userId     用户ID
+     * @param totpSecret Base32 编码的 TOTP 密钥，传 null 表示解除绑定
+     * @return 是否更新成功
+     */
+    @Override
+    public Boolean updateTotpSecret(Long userId, String totpSecret) {
+        return DataPermissionHelper.ignore(() -> userMapper.lambda()
+            .set(SysUser::getTotpSecret, totpSecret)
+            .eq(SysUser::getUserId, userId)
+            .updateCount() > 0);
+    }
+
 }

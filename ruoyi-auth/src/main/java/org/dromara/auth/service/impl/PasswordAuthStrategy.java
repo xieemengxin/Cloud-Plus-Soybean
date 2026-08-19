@@ -11,6 +11,7 @@ import org.dromara.auth.form.PasswordLoginBody;
 import org.dromara.auth.properties.CaptchaProperties;
 import org.dromara.auth.service.IAuthStrategy;
 import org.dromara.auth.service.SysLoginService;
+import org.dromara.auth.service.SysTotpService;
 import org.dromara.common.core.constant.Constants;
 import org.dromara.common.core.constant.GlobalConstants;
 import org.dromara.common.core.enums.LoginType;
@@ -41,6 +42,8 @@ public class PasswordAuthStrategy implements IAuthStrategy {
 
     private final SysLoginService loginService;
 
+    private final SysTotpService totpService;
+
     @DubboReference
     private RemoteUserService remoteUserService;
 
@@ -59,6 +62,10 @@ public class PasswordAuthStrategy implements IAuthStrategy {
         }
         LoginUser loginUser = remoteUserService.getUserInfo(username);
         loginService.checkLogin(LoginType.PASSWORD, username, () -> !BCrypt.checkpw(password, loginUser.getPassword()));
+        // 开启 TOTP 两步验证时，密码校验通过后先下发验证会话，动态口令校验通过后再签发 token
+        if (totpService.isEnabled()) {
+            return totpService.buildTotpStep(loginUser, client);
+        }
         loginUser.setClientKey(client.getClientKey());
         loginUser.setDeviceType(client.getDeviceType());
         SaLoginParameter model = IAuthStrategy.buildLoginParameter(client);

@@ -12,8 +12,10 @@ import org.apache.dubbo.config.annotation.DubboReference;
 import org.dromara.auth.domain.vo.LoginVo;
 import org.dromara.auth.form.RegisterBody;
 import org.dromara.auth.form.SocialLoginBody;
+import org.dromara.auth.form.TotpLoginBody;
 import org.dromara.auth.service.IAuthStrategy;
 import org.dromara.auth.service.SysLoginService;
+import org.dromara.auth.service.SysTotpService;
 import org.dromara.common.core.constant.SystemConstants;
 import org.dromara.common.core.domain.R;
 import org.dromara.common.core.domain.model.LoginBody;
@@ -54,6 +56,7 @@ public class TokenController {
 
     private final SocialProperties socialProperties;
     private final SysLoginService sysLoginService;
+    private final SysTotpService totpService;
     private final ScheduledExecutorService scheduledExecutorService;
 
     @DubboReference
@@ -90,6 +93,27 @@ public class TokenController {
         }
         // 登录
         LoginVo loginVo = IAuthStrategy.login(body, clientVo, grantType);
+
+        // 开启 TOTP 两步验证且尚未完成动态口令校验时，本次未签发 token，不发送欢迎消息
+        if (StringUtils.isNotBlank(loginVo.getAccessToken())) {
+            Long userId = LoginHelper.getUserId();
+            scheduledExecutorService.schedule(() -> {
+                remoteMessageService.publishMessage(List.of(userId), DateUtils.getTodayHour(new Date()) + "好，欢迎登录 RuoYi-Cloud-Plus 后台管理系统");
+            }, 5, TimeUnit.SECONDS);
+        }
+        return R.ok(loginVo);
+    }
+
+    /**
+     * TOTP 两步验证登录（密码校验通过后提交动态口令完成登录）
+     *
+     * @param body 两步验证登录对象
+     * @return 结果
+     */
+    @PostMapping("/totp/login")
+    public R<LoginVo> totpLogin(@RequestBody TotpLoginBody body) {
+        ValidatorUtils.validate(body);
+        LoginVo loginVo = totpService.totpLogin(body);
 
         Long userId = LoginHelper.getUserId();
         scheduledExecutorService.schedule(() -> {

@@ -2,7 +2,7 @@ import { computed, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { defineStore } from 'pinia';
 import { useLoading } from '@sa/hooks';
-import { fetchGetUserInfo, fetchLogin, fetchLogout } from '@/service/api';
+import { fetchGetUserInfo, fetchLogin, fetchLogout, fetchTotpLogin } from '@/service/api';
 import { useRouterPush } from '@/hooks/common/router';
 import { localStg } from '@/utils/storage';
 import { SetupStoreId } from '@/enum';
@@ -21,6 +21,9 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
   const { loading: loginLoading, startLoading, endLoading } = useLoading();
 
   const token = ref('');
+
+  /** TOTP 两步验证中间态（密码校验通过后由登录接口下发） */
+  const totpInfo = ref<Api.Auth.TotpInfo | null>(null);
 
   const userInfo: Api.Auth.UserInfo = reactive({
     user: undefined,
@@ -114,25 +117,19 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     const { data: loginToken, error } = await fetchLogin(loginData);
 
     if (!error) {
-      const pass = await loginByToken(loginToken);
-
-      if (pass) {
-        // Check if the tab needs to be cleared
-        const isClear = checkTabClear();
-        let needRedirect = redirect;
-
-        if (isClear) {
-          // If the tab needs to be cleared,it means we don't need to redirect.
-          needRedirect = false;
-        }
-        await redirectFromLogin(needRedirect);
-
-        // window.$notification?.success({
-        //   title: $t('page.login.common.loginSuccess'),
-        //   content: $t('page.login.common.welcomeBack', { userName: userInfo.userName }),
-        //   duration: 4500
-        // });
+      // 开启 TOTP 两步验证时，本次响应不含 token，由登录页跳转到两步验证模块继续
+      if (loginToken.totpRequired) {
+        totpInfo.value = {
+          stepToken: loginToken.totpStepToken || '',
+          bind: Boolean(loginToken.totpBind),
+          secret: loginToken.totpSecret,
+          qrUrl: loginToken.totpQrUrl
+        };
+        endLoading();
+        return Promise.resolve();
       }
+
+      await handleLoginToken(loginToken, redirect);
     } else {
       resetStore();
     }
@@ -140,6 +137,55 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
     endLoading();
 
     return error ? Promise.reject(error) : Promise.resolve();
+  }
+
+  /**
+   * TOTP two-step verification login
+   *
+   * @param code 6-digit code from authenticator
+   */
+  async function totpLogin(code: string) {
+    if (!totpInfo.value) {
+      return Promise.reject(new Error('totp session missing'));
+    }
+    startLoading();
+
+    const { data: loginToken, error } = await fetchTotpLogin({
+      stepToken: totpInfo.value.stepToken,
+      code
+    });
+
+    if (!error) {
+      totpInfo.value = null;
+      await handleLoginToken(loginToken, true);
+    }
+
+    endLoading();
+
+    return error ? Promise.reject(error) : Promise.resolve();
+  }
+
+  /** Store token, load user info and redirect after a successful login */
+  async function handleLoginToken(loginToken: Api.Auth.LoginToken, redirect: boolean) {
+    const pass = await loginByToken(loginToken);
+
+    if (pass) {
+      // Check if the tab needs to be cleared
+      const isClear = checkTabClear();
+      let needRedirect = redirect;
+
+      if (isClear) {
+        // If the tab needs to be cleared,it means we don't need to redirect.
+        needRedirect = false;
+      }
+      await redirectFromLogin(needRedirect);
+
+      // window.$notification?.success({
+      //   title: $t('page.login.common.loginSuccess'),
+      //   content: $t('page.login.common.welcomeBack', { userName: userInfo.userName }),
+      //   duration: 4500
+      // });
+    }
   }
 
   async function loginByToken(loginToken: Api.Auth.LoginToken) {
@@ -188,11 +234,13 @@ export const useAuthStore = defineStore(SetupStoreId.Auth, () => {
   return {
     token,
     userInfo,
+    totpInfo,
     isStaticSuper,
     isLogin,
     loginLoading,
     resetStore,
     login,
+    totpLogin,
     logout,
     initUserInfo
   };

@@ -47,6 +47,26 @@ declare namespace Api {
       userType?: string;
     }
 
+    /** totp login form */
+    interface TotpLoginForm {
+      /** 两步验证会话票据 */
+      stepToken: string;
+      /** 6 位动态口令 */
+      code: string;
+    }
+
+    /** totp verify state (frontend) */
+    interface TotpInfo {
+      /** 两步验证会话票据 */
+      stepToken: string;
+      /** 是否需要首次绑定 */
+      bind: boolean;
+      /** 待绑定密钥（仅首次绑定） */
+      secret?: string;
+      /** 待绑定二维码内容（仅首次绑定） */
+      qrUrl?: string;
+    }
+
     /** login token data */
     interface LoginToken {
       /** 授权令牌 */
@@ -63,6 +83,16 @@ declare namespace Api {
       refresh_token?: string;
       /** 令牌权限 */
       scope?: string;
+      /** 是否需要 TOTP 两步验证（为 true 时本次响应不含 token） */
+      totpRequired?: boolean;
+      /** 是否需要首次绑定认证器 */
+      totpBind?: boolean;
+      /** 两步验证会话票据 */
+      totpStepToken?: string;
+      /** 待绑定的 TOTP 密钥（仅首次绑定时下发） */
+      totpSecret?: string;
+      /** 待绑定的 otpauth 二维码内容（仅首次绑定时下发） */
+      totpQrUrl?: string;
     }
 
     /** userinfo */

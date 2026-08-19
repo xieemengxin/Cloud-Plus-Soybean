@@ -59,6 +59,10 @@ async function handleSubmit() {
   }
   try {
     await authStore.login(model);
+    // 开启 TOTP 两步验证时，密码校验通过后跳转到两步验证模块
+    if (authStore.totpInfo) {
+      toggleLoginModule('totp');
+    }
   } catch {
     handleFetchCaptchaCode();
   }

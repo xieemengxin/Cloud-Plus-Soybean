@@ -590,6 +590,16 @@ declare namespace App {
           bindWeChat: {
             title: string;
           };
+          totp: {
+            title: string;
+            bindTip: string;
+            verifyTip: string;
+            manualKey: string;
+            codePlaceholder: string;
+            verify: string;
+            backToLogin: string;
+            expired: string;
+          };
         };
         home: {
           branchDesc: string;

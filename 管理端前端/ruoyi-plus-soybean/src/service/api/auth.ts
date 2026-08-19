@@ -27,6 +27,23 @@ export function fetchLogin(data: Api.Auth.PwdLoginForm) {
   });
 }
 
+/**
+ * TOTP two-step verification login
+ *
+ * @param data stepToken and 6-digit code
+ */
+export function fetchTotpLogin(data: Api.Auth.TotpLoginForm) {
+  return request<Api.Auth.LoginToken>({
+    url: '/auth/totp/login',
+    method: 'post',
+    headers: {
+      isToken: false,
+      repeatSubmit: false
+    },
+    data
+  });
+}
+
 /** social login callback */
 export function fetchSocialLoginCallback(data: Api.Auth.SocialLoginForm) {
   return request({

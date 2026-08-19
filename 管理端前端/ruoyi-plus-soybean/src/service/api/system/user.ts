@@ -126,6 +126,14 @@ export function fetchUpdateUserPassword(data: Api.System.UserPasswordOperatePara
   });
 }
 
+/** 重置用户 TOTP 动态口令绑定（重置后下次登录重新绑定） */
+export function fetchResetUserTotp(userId: CommonType.IdType) {
+  return request<boolean>({
+    url: `/system/user/resetTotp/${userId}`,
+    method: 'put'
+  });
+}
+
 /** 修改用户头像（先上传 OSS，再把 ossId 写入个人信息） */
 export function fetchUpdateUserAvatar(avatar: CommonType.IdType) {
   return request<boolean>({

@@ -438,6 +438,16 @@ const local: App.I18n.Schema = {
       },
       bindWeChat: {
         title: 'Bind WeChat'
+      },
+      totp: {
+        title: 'Two-Step Verification',
+        bindTip: 'Scan the QR code with Google Authenticator, then enter the 6-digit code',
+        verifyTip: 'Enter the 6-digit code from your authenticator app',
+        manualKey: 'Cannot scan? Enter the key manually',
+        codePlaceholder: 'Please enter the 6-digit code',
+        verify: 'Verify',
+        backToLogin: 'Back to Login',
+        expired: 'The verification session has expired, please login again'
       }
     },
     home: {

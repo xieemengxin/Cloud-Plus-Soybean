@@ -6,6 +6,7 @@ security:
       - /auth/code
       - /auth/logout
       - /auth/login
+      - /auth/totp/login
       - /auth/binding/*
       - /auth/register
       - /auth/tenant/list

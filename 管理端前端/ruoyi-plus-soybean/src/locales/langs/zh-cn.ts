@@ -434,6 +434,16 @@ const local: App.I18n.Schema = {
       },
       bindWeChat: {
         title: '绑定微信'
+      },
+      totp: {
+        title: '两步验证',
+        bindTip: '请使用 Google Authenticator 等认证器扫描二维码绑定，然后输入 6 位动态口令',
+        verifyTip: '请输入认证器中的 6 位动态口令',
+        manualKey: '无法扫码？手动输入密钥',
+        codePlaceholder: '请输入 6 位动态口令',
+        verify: '验证',
+        backToLogin: '返回登录',
+        expired: '两步验证会话已失效，请重新登录'
       }
     },
     home: {

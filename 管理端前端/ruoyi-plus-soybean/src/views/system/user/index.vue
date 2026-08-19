@@ -3,7 +3,13 @@ import { computed, ref } from 'vue';
 import { NAvatar, NButton, NDivider, NEllipsis } from 'naive-ui';
 import { useBoolean, useLoading } from '@sa/hooks';
 import { jsonClone } from '@sa/utils';
-import { fetchBatchDeleteUser, fetchGetDeptTree, fetchGetUserList, fetchUpdateUserStatus } from '@/service/api/system';
+import {
+  fetchBatchDeleteUser,
+  fetchGetDeptTree,
+  fetchGetUserList,
+  fetchResetUserTotp,
+  fetchUpdateUserStatus
+} from '@/service/api/system';
 import { useAppStore } from '@/store/modules/app';
 import { defaultTransform, useNaivePaginatedTable, useTableOperate } from '@/hooks/common/table';
 import { useDict } from '@/hooks/business/dict';
@@ -162,6 +168,19 @@ const { columns, columnChecks, data, getData, getDataByPage, loading, mobilePagi
             );
           };
 
+          const totpBtn = () => {
+            return (
+              <ButtonIcon
+                text
+                type="warning"
+                icon="material-symbols:phonelink-lock-outline"
+                tooltipContent="重置两步验证"
+                popconfirmContent={`确认重置 ${row.userName} 的两步验证绑定吗？`}
+                onPositiveClick={() => handleResetTotp(row.userId)}
+              />
+            );
+          };
+
           const deleteBtn = () => {
             return (
               <ButtonIcon
@@ -178,6 +197,7 @@ const { columns, columnChecks, data, getData, getDataByPage, loading, mobilePagi
           const buttons = [];
           if (hasAuth('system:user:edit')) buttons.push(editBtn());
           if (hasAuth('system:user:resetPwd')) buttons.push(passwordBtn());
+          if (hasAuth('system:user:resetPwd')) buttons.push(totpBtn());
           if (hasAuth('system:user:remove')) buttons.push(deleteBtn());
 
           return (
@@ -220,6 +240,13 @@ async function handleResetPwd(userId: CommonType.IdType) {
   const findItem = data.value.find(item => item.userId === userId) || null;
   editingData.value = jsonClone(findItem);
   openPasswordDrawer();
+}
+
+/** 重置用户两步验证绑定，重置后该用户下次登录需重新绑定认证器 */
+async function handleResetTotp(userId: CommonType.IdType) {
+  const { error } = await fetchResetUserTotp(userId);
+  if (error) return;
+  window.$message?.success('两步验证已重置');
 }
 
 const { loading: treeLoading, startLoading: startTreeLoading, endLoading: endTreeLoading } = useLoading();

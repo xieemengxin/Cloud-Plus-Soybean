@@ -162,4 +162,21 @@ public interface RemoteUserService {
      */
     Map<Long, String> selectUserNicksByIds(Collection<Long> userIds);
 
+    /**
+     * 通过用户ID查询 TOTP 动态口令密钥
+     *
+     * @param userId 用户ID
+     * @return Base32 编码的 TOTP 密钥，未绑定时返回 null
+     */
+    String selectTotpSecretById(Long userId);
+
+    /**
+     * 更新用户 TOTP 动态口令密钥（绑定或重置）
+     *
+     * @param userId     用户ID
+     * @param totpSecret Base32 编码的 TOTP 密钥，传 null 表示解除绑定
+     * @return 是否更新成功
+     */
+    Boolean updateTotpSecret(Long userId, String totpSecret);
+
 }

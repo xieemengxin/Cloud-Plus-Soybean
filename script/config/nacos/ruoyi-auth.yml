@@ -10,6 +10,16 @@ security:
     numberLength: 1
     # 字符验证码长度
     charLength: 4
+  # TOTP 两步验证（Google Authenticator 等认证器）
+  totp:
+    # 是否开启两步验证
+    enabled: true
+    # 令牌签发者（展示在认证器中）
+    issuer: RuoYi-Cloud-Plus
+    # 验证会话有效期（分钟）
+    stepTimeout: 5
+    # 最大验证失败次数
+    maxRetryCount: 5
 
 # 用户配置
 user:
