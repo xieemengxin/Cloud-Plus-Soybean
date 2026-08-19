@@ -21,7 +21,16 @@ const { routerPushByKey } = useRouterPush();
 const code = route.query.code as string;
 const state = route.query.state as string;
 const source = route.query.source as string;
-const stateJson = state ? JSON.parse(atob(state)) : {};
+function parseState(raw: string): Record<string, unknown> {
+  // state 非 base64 JSON 时（如第三方平台原样返回）按空对象处理，避免回调页崩溃
+  try {
+    return raw ? JSON.parse(atob(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+const stateJson = parseState(state);
 const domain = (stateJson.domain as string) ?? window.location.host;
 const msg = ref('正在登录，请稍后......');
 
