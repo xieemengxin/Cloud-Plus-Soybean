@@ -182,7 +182,8 @@ pnpm build
   - 旧版 `VelocityUtils.java` 替换与 `resource/vm/soy` 拷贝流程已废弃
 
 - **菜单/字典 SQL 更新**
-  - 适配 SQL 位于本目录 `docs/sql`：先执行 `script/sql/ry-cloud.sql` 初始化，再依次执行 `docs/sql/sys_menu.sql` 与 `docs/sql/sys_dict_data.sql`
+  - 适配 SQL 位于本目录 `docs/sql`（MySQL 版）：先执行 `script/sql/ry-cloud.sql` 初始化，再依次执行 `docs/sql/sys_menu.sql` 与 `docs/sql/sys_dict_data.sql`
+  - PostgreSQL 库请使用 `docs/sql/postgres`（PostgreSQL 版）：先执行 `script/sql/postgres/postgres_ry_cloud.sql` 初始化，再依次执行 `docs/sql/postgres/sys_menu.sql` 与 `docs/sql/postgres/sys_dict_data.sql`
   - 执行后请清理字典 Redis 缓存或重启 ruoyi-system 服务
 
 ## 📝 开发指南
