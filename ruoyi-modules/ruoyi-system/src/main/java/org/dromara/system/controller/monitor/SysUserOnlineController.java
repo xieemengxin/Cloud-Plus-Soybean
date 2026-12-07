@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.crypto.digest.DigestUtil;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.constant.CacheNames;
 import org.dromara.common.core.domain.PageResult;
@@ -70,24 +71,28 @@ public class SysUserOnlineController extends BaseController {
             );
         }
         Collections.reverse(userOnlineDTOList);
-        List<SysUserOnline> userOnlineList = BeanUtil.copyToList(userOnlineDTOList, SysUserOnline.class);
-        return R.ok(PageResult.build(userOnlineList));
+        return R.ok(PageResult.build(toView(userOnlineDTOList)));
     }
 
     /**
      * 强退用户
+     * <p>
+     * 列表里给出的 tokenId 是令牌的摘要而不是令牌本身（令牌原值等于登录凭证，拿到就能冒充对方），
+     * 这里在当前在线会话中找到摘要对应的令牌再踢出。
      *
-     * @param tokenId token值
+     * @param tokenId 会话标识（令牌摘要）
      */
     @SaCheckPermission("monitor:online:forceLogout")
     @Log(title = "在线用户", businessType = BusinessType.FORCE)
     @RepeatSubmit()
     @DeleteMapping("/{tokenId}")
     public R<Void> forceLogout(@PathVariable String tokenId) {
-        try {
-            StpUtil.kickoutByTokenValue(tokenId);
-        } catch (NotLoginException ignored) {
-        }
+        Collection<String> keys = RedisUtils.keys(CacheNames.ONLINE_TOKEN_KEY + "*");
+        keys.stream()
+            .map(key -> StringUtils.substringAfterLast(key, StringUtils.COLON))
+            .filter(token -> StringUtils.equals(digest(token), tokenId))
+            .findFirst()
+            .ifPresent(SysUserOnlineController::kickout);
         return R.ok();
     }
 
@@ -108,29 +113,59 @@ public class SysUserOnlineController extends BaseController {
         //复制和处理 SysUserOnline 对象列表
         Collections.reverse(userOnlineDTOList);
         userOnlineDTOList.removeAll(Collections.singleton(null));
-        List<SysUserOnline> userOnlineList = BeanUtil.copyToList(userOnlineDTOList, SysUserOnline.class);
-        return R.ok(PageResult.build(userOnlineList));
+        return R.ok(PageResult.build(toView(userOnlineDTOList)));
     }
 
     /**
      * 强退当前在线设备
      *
-     * @param tokenId token值
+     * @param tokenId 会话标识（令牌摘要）
      */
     @Log(title = "在线设备", businessType = BusinessType.FORCE)
     @RepeatSubmit()
     @DeleteMapping("/myself/{tokenId}")
     public R<Void> remove(@PathVariable("tokenId") String tokenId) {
+        // 只在当前账号自己的令牌里找
+        List<String> tokens = StpUtil.getTokenValueListByLoginId(StpUtil.getLoginIdAsString());
+        tokens.stream()
+            .filter(token -> StringUtils.equals(digest(token), tokenId))
+            .findFirst()
+            .ifPresent(SysUserOnlineController::kickout);
+        return R.ok();
+    }
+
+    /**
+     * 转成对外的在线用户视图：tokenId 换成令牌摘要，令牌原值不出服务端。
+     *
+     * @param list 在线会话
+     * @return 在线用户视图
+     */
+    private static List<SysUserOnline> toView(List<SysUserOnline> list) {
+        List<SysUserOnline> view = BeanUtil.copyToList(list, SysUserOnline.class);
+        view.forEach(online -> online.setTokenId(digest(online.getTokenId())));
+        return view;
+    }
+
+    /**
+     * 令牌摘要，用作对外的会话标识。
+     *
+     * @param token 令牌原值
+     * @return SHA-256 十六进制摘要；令牌为空时返回空串
+     */
+    private static String digest(String token) {
+        return StringUtils.isBlank(token) ? "" : DigestUtil.sha256Hex(token);
+    }
+
+    /**
+     * 踢出令牌对应的会话，令牌已失效时忽略。
+     *
+     * @param token 令牌原值
+     */
+    private static void kickout(String token) {
         try {
-            // 获取指定账号 id 的 token 集合
-            List<String> keys = StpUtil.getTokenValueListByLoginId(StpUtil.getLoginIdAsString());
-            keys.stream()
-                .filter(key -> key.equals(tokenId))
-                .findFirst()
-                .ifPresent(key -> StpUtil.kickoutByTokenValue(tokenId));
+            StpUtil.kickoutByTokenValue(token);
         } catch (NotLoginException ignored) {
         }
-        return R.ok();
     }
 
 }

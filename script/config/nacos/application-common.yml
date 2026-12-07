@@ -130,15 +130,47 @@ lock4j:
   # 分布式锁的超时时间，默认为 30 秒
   expire: 30000
 
-# 暴露监控端点
+# Actuator 监控端点
+# 默认只开放 health（容器健康检查、监控中心存活检测用）。env、configprops、heapdump、logfile、loggers、mappings、beans 等
+# 会暴露配置、密钥、内存快照、日志和全部接口清单；Spring Cloud 还带了能改配置、重启服务的写操作端点
+# （env 写入、refresh、restart、pause/resume、busrefresh/busenv/busshutdown 等），一旦能从内网或经网关访问，
+# 等于把整套服务交出去。监控中心需要更多端点时按 SECURITY-HARDENING.md 第三节按需开放，并把监控账号换成强密码。
 management:
   endpoints:
     web:
       exposure:
-        include: '*'
+        include: health
+    access:
+      # 所有端点最多只读：上面列的写操作（POST/DELETE）一律不可用，即使以后误把 exposure 改成 '*'
+      max-permitted: read-only
   endpoint:
     health:
-      show-details: ALWAYS
+      # 不对外展示数据库、Redis 等组件的明细
+      show-details: never
+    env:
+      post:
+        # Spring Cloud 的 env 写入（POST /actuator/env 改任意配置），2025.x 默认已关，这里显式关掉
+        enabled: false
+    # 以下是 Spring Cloud（context、bus）和网关的管理端点，明确关闭
+    refresh:
+      access: none
+    restart:
+      access: none
+    pause:
+      access: none
+    resume:
+      access: none
+    busrefresh:
+      access: none
+    busenv:
+      access: none
+    busshutdown:
+      access: none
+    shutdown:
+      access: none
+    # WebFlux 版网关的路由管理端点（CVE-2022-22947 类 SpEL 注入的入口）；本项目用的 Gateway MVC 没有这个端点，留着防换实现
+    gateway:
+      access: none
     logfile:
       external-file: ./logs/${spring.application.name}/console.log
 
@@ -200,18 +232,23 @@ mybatis-encryptor:
   publicKey:
   privateKey:
 
-# api接口加密
+# api接口加密（X25519 密钥交换 + AES-256-GCM，见 ApiCryptoUtils）
+# 前端每次请求临时生成一对 X25519 密钥，用服务端公钥算出本次请求专用的 AES 密钥加密请求体；响应同理。
+# 前端只内置服务端公钥（VITE_APP_API_PUBLIC_KEY），不再有任何私钥。
+# 下面是开发用的默认密钥，生产环境检测到这对默认密钥 ruoyi-system 会拒绝启动。
+# 微服务版里解密在各服务的 CryptoFilter 里做（网关只透传加密头），所有服务共用这一对密钥。生成新密钥：
+#   openssl genpkey -algorithm X25519 -out api.pem
+#   私钥：openssl pkey -in api.pem -outform DER | tail -c 32 | base64
+#   公钥：openssl pkey -in api.pem -pubout -outform DER | tail -c 32 | base64   （填到前端 .env 的 VITE_APP_API_PUBLIC_KEY）
 api-decrypt:
   # 是否开启全局接口加密
   enabled: true
-  # AES 加密头标识
+  # 加密头标识（请求头里放前端的临时公钥）
   headerFlag: encrypt-key
-  # 响应加密公钥 非对称算法的公私钥 如：SM2，RSA 使用者请自行更换
-  # 对应前端解密私钥 MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAObq7yrxfvyieZtTjAYyrdvi59tYTXxjO5ajmPCRSXBY9M9wQ1tli297JN6mnY53UJMNyOFNSZVi8WSFoIXjpR87FmvChJlzeN/dZdd3SEs48Ee66XKeSePYqxa8oO5GKDsnajgpsOHKXSeeVSIysiIPS2/WsEqk0In9P4w3RsRFAgMBAAECgYBiMEWwce24SPICnRzuScBpvmsudrbEDIH7BOd0a6LZlcnLJwZNJ7mJlshPsHNQb+WgEf135+BBGEhioPtn0yuTdEuKP4kB9UdYUKiayWCoWhJpesv7sAD4RDClV7dhuV+gcd1AXD+YzyRIPbGm0VC2U+4q8/+UPRpVjqskbLVTgQJBAPRpou7g3S8n4XB527kq0D8I3+ZYwMxZhszwhrCDpJU319+ucmpLVwYIzDmZVeID2QQdUaDfIEViFHu95xDrGiUCQQDx3YOKn3yaEctk/ERVn7hDAyAXUbd8/pv2b24/M/l1ZevlsFem8U4Jk5Mu64t3z3YGJoymEjQmbucwT01iKhehAkEAxlnccsRmfFh/KkqauKE4M4++NTAd9zlInpUsmZ+cN8UEGnF2RTEzRKBrLOt1uWCqBB7PGiE6DVTVjr7FAQPrSQJAT5yeY87DcONSk9cFlzmPqV8p/QME5rvYEnHzVBKDlkUKNPyqnWToTvaoh9U4fyNmsfeWbEOprszqhFhWHG3GgQJAK8+ynmyFhaw63+Hx2KU5zR4hVuQso2IzrEurGxCxybV6mR7VBerb4502+EPx3PmOgxQL+niUFhcMWxcvBFP9+A==
-  publicKey: MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDm6u8q8X78onmbU4wGMq3b4ufbWE18YzuWo5jwkUlwWPTPcENbZYtveyTepp2Od1CTDcjhTUmVYvFkhaCF46UfOxZrwoSZc3jf3WXXd0hLOPBHuulynknj2KsWvKDuRig7J2o4KbDhyl0nnlUiMrIiD0tv1rBKpNCJ/T+MN0bERQIDAQAB
-  # 请求解密私钥 非对称算法的公私钥 如：SM2，RSA 使用者请自行更换
-  # 对应前端加密公钥 MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDvEDuRIOM3oZPWj9Ukoc5pQklR4PFH6/clnjeFqjDLIgDyQvjxhgqAZQA+E9eD6qu6FsXPmK8djcL+nh3cFHz4pX473jDvO3Sve+8yL3VRQ0n2pRgQ2a01MJsy+WwTZCBYWf0VnLRIvANUoWQgy9vz94q7Va44dg7A1/3ICf+xAwIDAQAB
-  privateKey: MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAO8QO5Eg4zehk9aP1SShzmlCSVHg8Ufr9yWeN4WqMMsiAPJC+PGGCoBlAD4T14Pqq7oWxc+Yrx2Nwv6eHdwUfPilfjveMO87dK977zIvdVFDSfalGBDZrTUwmzL5bBNkIFhZ/RWctEi8A1ShZCDL2/P3irtVrjh2DsDX/cgJ/7EDAgMBAAECgYEAhNZAQyRDHWZq/45soS5Hw7VRiG21pIE5k22W7G7lLfp3DCaqrYoNy8pTmCruVh7PzVdaE0CEDaf38gNqFCBOT8iTFQiYV3am4W3hsEQM5wmVBeTvCM5P2jsaaBQbqmneRjiZVbs6ha205JSho1Oc85NbaZa8gFVjwZgZWJrbzgECQQD/iZWhkRPtbdeai/Xk7D/eIXKh1Gxid0rWKQq8ikxbaiergn47XzNKrpROVyka3Gn85o7jJphgxp99R3r8sH71AkEA738Dn7xs+I4Y+MLa2EcT78JG3f/VhlWS/ks3qGJ2dfqwS7ntnmf5Q+2Xw+9UcuiK/TxD8K/0inSCkIMeWBOFFwJBAIoTebq3faEJfTqQ7ekojsokIKC4+2epNdLKknaV8/RhQ9Y0yKikJD7yXkiGaDuPZeW1Xvf2XtfL+1niSd5IMBECQDCOOMbe5dzyuj9dCg+FQZZ/dey2XK0Slm22BD/ATrIWtD12IaXXAKNz/Sv9TsrJOLykxkV69wJHIt13p+RFeNsCQGn5XGRn4ZCRVCesJYXyx29MTqkl8sD/gzYcURTZYjHqX2EvtvAyC6gBm9H0EbxmHIi4Oq0tITzklCXj5SpvBEw=
+  # 服务端 X25519 私钥（32 字节，Base64），生产用环境变量 API_DECRYPT_PRIVATE_KEY 覆盖
+  privateKey: ${API_DECRYPT_PRIVATE_KEY:2MroA8I2awqxawSmWITi3qLcx4hvq04uZANCrejid3Y=}
+  # 服务端 X25519 公钥（可不填，填了会校验和私钥是否一对）
+  publicKey: ${API_DECRYPT_PUBLIC_KEY:lQ+8Jn0QhcPxLMV/nhCr/5ztJ03/FLTRGCvOGDKasgM=}
 
 # 防止XSS攻击
 xss:
@@ -266,3 +303,15 @@ seata:
       namespace: public
   # 关闭自动代理
   enable-auto-data-source-proxy: false
+
+--- # 生产环境关闭接口文档（会暴露全部接口和参数，也是框架指纹；网关白名单里的 /*/v3/api-docs 不登录就能访问）
+# 微服务版各服务共用这份配置，没有 application-prod.yml，用 on-profile 只在 prod 生效（Nacos 的多文档 YAML 按 profile 生效）
+spring:
+  config:
+    activate:
+      on-profile: prod
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

@@ -3,6 +3,7 @@ package org.dromara.resource.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.io.IoUtil;
+import cn.hutool.core.io.file.FileNameUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -27,6 +28,7 @@ import org.dromara.resource.domain.vo.SysOssVo;
 import org.dromara.resource.mapper.SysOssMapper;
 import org.dromara.resource.service.ISysOssService;
 import org.jetbrains.annotations.NotNull;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -37,6 +39,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLConnection;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
@@ -54,6 +57,15 @@ import java.util.function.Supplier;
 public class SysOssServiceImpl implements ISysOssService {
 
     private final SysOssMapper ossMapper;
+
+    /**
+     * 允许用户上传的扩展名（小写，逗号分隔）。
+     * <p>
+     * 不在名单里的一律拒绝：html、htm、svg、js 之类放到存储域名上会被浏览器当网页执行（存储型 XSS、钓鱼页），
+     * php、jsp、apk、exe 之类可能被拿去冒充官方下载。业务确实需要时再按需追加。
+     */
+    @Value("${oss.upload.allowed-extensions:jpg,jpeg,png,gif,bmp,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,zip,rar,7z,mp3,mp4,wav,avi,mov}")
+    private String allowedExtensions;
 
     /**
      * 查询OSS对象存储列表
@@ -200,20 +212,49 @@ public class SysOssServiceImpl implements ISysOssService {
         if (ObjectUtil.isNull(file) || file.isEmpty()) {
             throw new ServiceException("上传文件不能为空");
         }
-        String originalfileName = file.getOriginalFilename();
-        String suffix = StringUtils.substring(originalfileName, originalfileName.lastIndexOf("."), originalfileName.length());
+        String originalfileName = StringUtils.blankToDefault(file.getOriginalFilename(), "");
+        String extension = checkExtension(originalfileName);
+        String suffix = "." + extension;
+        // Content-Type 按扩展名由服务端决定，不用客户端传来的值（否则 .txt 也能声明成 text/html）
+        String contentType = contentTypeOf(extension);
         OssClient instance = OssFactory.instance();
         String pathKey = instance.buildPathKey(originalfileName);
         try (InputStream inputStream = file.getInputStream()) {
-            PutObjectResult result = instance.upload(pathKey, inputStream, file.getSize(), Options.builder().setContentType(file.getContentType()));
+            PutObjectResult result = instance.upload(pathKey, inputStream, file.getSize(), Options.builder().setContentType(contentType));
             ossExt = ossExt == null ? new SysOssExt() : ossExt;
             ossExt.setFileSize(file.getSize());
-            ossExt.setContentType(file.getContentType());
+            ossExt.setContentType(contentType);
             // 保存文件信息
             return buildResultEntity(originalfileName, suffix, instance.clientId(), result, ossExt);
         } catch (IOException e) {
             throw new ServiceException(e.getMessage());
         }
+    }
+
+    /**
+     * 校验上传文件的扩展名是否在允许名单里。
+     *
+     * @param fileName 原始文件名
+     * @return 小写扩展名（不含点）
+     */
+    private String checkExtension(String fileName) {
+        String extension = StringUtils.lowerCase(FileNameUtil.extName(fileName));
+        List<String> allowed = StringUtils.splitList(StringUtils.deleteWhitespace(StringUtils.lowerCase(allowedExtensions)));
+        if (StringUtils.isBlank(extension) || !allowed.contains(extension)) {
+            throw new ServiceException("不支持上传该类型的文件");
+        }
+        return extension;
+    }
+
+    /**
+     * 按扩展名得到 Content-Type，认不出来的按二进制下载处理。
+     *
+     * @param extension 小写扩展名
+     * @return Content-Type
+     */
+    private static String contentTypeOf(String extension) {
+        String type = URLConnection.guessContentTypeFromName("file." + extension);
+        return StringUtils.blankToDefault(type, MediaType.APPLICATION_OCTET_STREAM_VALUE);
     }
 
     /**

@@ -14,6 +14,7 @@ import org.dromara.common.web.core.BaseController;
 import org.dromara.system.domain.bo.SysOperLogBo;
 import org.dromara.system.domain.vo.SysOperLogVo;
 import org.dromara.system.service.ISysOperLogService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,6 +32,13 @@ import java.util.List;
 public class SysOperlogController extends BaseController {
 
     private final ISysOperLogService operLogService;
+
+    /**
+     * 是否允许删除、清空审计日志。默认不允许：日志是追查入侵和误操作的依据，后台账号一旦被盗，攻击者第一件事就是删日志。
+     * 确需清理时由运维在数据库层面按保留期处理，或临时配置 {@code security.audit-log.deletable=true}。
+     */
+    @Value("${security.audit-log.deletable:false}")
+    private boolean auditLogDeletable;
 
     /**
      * 获取操作日志记录列表
@@ -61,6 +69,9 @@ public class SysOperlogController extends BaseController {
     @SaCheckPermission("monitor:operlog:remove")
     @DeleteMapping("/{operIds}")
     public R<Void> remove(@PathVariable Long[] operIds) {
+        if (!auditLogDeletable) {
+            return R.fail("审计日志不允许删除");
+        }
         return toAjax(operLogService.deleteOperLogByIds(operIds));
     }
 
@@ -72,6 +83,9 @@ public class SysOperlogController extends BaseController {
     @Lock4j
     @DeleteMapping("/clean")
     public R<Void> clean() {
+        if (!auditLogDeletable) {
+            return R.fail("审计日志不允许删除");
+        }
         operLogService.cleanOperLog();
         return R.ok();
     }

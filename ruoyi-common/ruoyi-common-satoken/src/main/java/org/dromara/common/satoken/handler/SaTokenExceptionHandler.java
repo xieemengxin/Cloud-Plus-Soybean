@@ -45,14 +45,25 @@ public class SaTokenExceptionHandler {
     public R<Void> handleNotLoginException(NotLoginException e, HttpServletRequest request) {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',认证失败'{}',无法访问系统资源", requestURI, e.getMessage());
-        String msg = switch (e.getType()) {
+        return R.fail(HttpStatus.HTTP_UNAUTHORIZED, notLoginMessage(e));
+    }
+
+    /**
+     * 未登录异常对外的提示。
+     * <p>
+     * 只按类型给通用提示，不回显 Sa-Token 的原始报错（原始报错里带令牌值和框架信息）。网关的鉴权过滤器也用这里的提示。
+     *
+     * @param e 未登录异常
+     * @return 对外提示
+     */
+    public static String notLoginMessage(NotLoginException e) {
+        return switch (e.getType()) {
             case NotLoginException.TOKEN_TIMEOUT,
                  NotLoginException.TOKEN_FREEZE -> "登录已过期，请重新登录";
             case NotLoginException.BE_REPLACED -> "当前账号已在其他设备登录，您已被强制下线";
             case NotLoginException.KICK_OUT -> "账号已被管理员强制下线";
             default -> "登录状态异常，请重新登录";
         };
-        return R.fail(HttpStatus.HTTP_UNAUTHORIZED, msg);
     }
 
 }

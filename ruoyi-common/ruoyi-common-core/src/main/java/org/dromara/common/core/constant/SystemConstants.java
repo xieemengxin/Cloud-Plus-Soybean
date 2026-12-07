@@ -85,7 +85,11 @@ public interface SystemConstants {
     /**
      * 排除敏感属性字段
      */
-    String[] EXCLUDE_PROPERTIES = {"password", "oldPassword", "newPassword", "confirmPassword"};
+    String[] EXCLUDE_PROPERTIES = {"password", "oldPassword", "newPassword", "confirmPassword",
+        // 各类密钥和凭证：操作日志会被有日志查看权限的人看到，也会随导出流出，一律不入库
+        "secretKey", "accessSecret", "clientSecret", "appSecret", "apiSecret", "secret",
+        "apiKey", "privateKey", "passphrase", "totpSecret",
+        "token", "accessToken", "refreshToken", "authorization"};
 
 
 }

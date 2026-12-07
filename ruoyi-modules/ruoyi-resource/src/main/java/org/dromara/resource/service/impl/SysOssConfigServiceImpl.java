@@ -47,6 +47,11 @@ public class SysOssConfigServiceImpl implements ISysOssConfigService {
     private final SysOssConfigMapper ossConfigMapper;
 
     /**
+     * 返回给前端的 SecretKey 掩码。SecretKey 只写不读：页面上看不到原值，编辑时不改就原样提交掩码，后端保留原值。
+     */
+    private static final String SECRET_MASK = "******";
+
+    /**
      * 项目启动时，初始化参数到缓存，加载配置类
      */
     @Override
@@ -64,14 +69,38 @@ public class SysOssConfigServiceImpl implements ISysOssConfigService {
 
     @Override
     public SysOssConfigVo queryById(Long ossConfigId) {
-        return ossConfigMapper.selectVoById(ossConfigId);
+        return maskSecret(ossConfigMapper.selectVoById(ossConfigId));
     }
 
     @Override
     public PageResult<SysOssConfigVo> queryPageList(SysOssConfigBo bo, PageQuery pageQuery) {
         LambdaQueryWrapper<SysOssConfig> lqw = buildQueryWrapper(bo);
         Page<SysOssConfigVo> result = ossConfigMapper.selectVoPage(pageQuery.build(), lqw);
+        result.getRecords().forEach(SysOssConfigServiceImpl::maskSecret);
         return PageResult.build(result.getRecords(), result.getTotal());
+    }
+
+    /**
+     * 把 SecretKey 换成掩码再返回给前端。
+     *
+     * @param vo 配置视图
+     * @return 同一个对象
+     */
+    private static SysOssConfigVo maskSecret(SysOssConfigVo vo) {
+        if (vo != null && StringUtils.isNotEmpty(vo.getSecretKey())) {
+            vo.setSecretKey(SECRET_MASK);
+        }
+        return vo;
+    }
+
+    /**
+     * 判断提交的 SecretKey 是否表示「沿用原值」：空或掩码。
+     *
+     * @param secretKey 提交的 SecretKey
+     * @return true 表示没有填写新值
+     */
+    private static boolean keepsOldSecret(String secretKey) {
+        return StringUtils.isBlank(secretKey) || SECRET_MASK.equals(secretKey);
     }
 
 
@@ -87,6 +116,9 @@ public class SysOssConfigServiceImpl implements ISysOssConfigService {
     @Override
     public Boolean insertByBo(SysOssConfigBo bo) {
         SysOssConfig config = MapstructUtils.convert(bo, SysOssConfig.class);
+        if (keepsOldSecret(config.getSecretKey())) {
+            throw new ServiceException("请填写 SecretKey");
+        }
         validEntityBeforeSave(config);
         boolean flag = ossConfigMapper.insert(config) > 0;
         if (flag) {
@@ -102,6 +134,16 @@ public class SysOssConfigServiceImpl implements ISysOssConfigService {
         SysOssConfig config = MapstructUtils.convert(bo, SysOssConfig.class);
         validEntityBeforeSave(config);
         SysOssConfig oldConfig = ossConfigMapper.selectById(config.getOssConfigId());
+        if (keepsOldSecret(config.getSecretKey())) {
+            // 没填新 SecretKey：只有访问站点和 AccessKey 都没变时才沿用原值，
+            // 否则等于把现有凭证挪到另一个地址或另一个账号下使用，必须重新填写
+            if (oldConfig == null
+                || !StringUtils.equals(StringUtils.trim(config.getEndpoint()), StringUtils.trim(oldConfig.getEndpoint()))
+                || !StringUtils.equals(StringUtils.trim(config.getAccessKey()), StringUtils.trim(oldConfig.getAccessKey()))) {
+                throw new ServiceException("修改了访问站点或 AccessKey，请重新填写 SecretKey");
+            }
+            config.setSecretKey(oldConfig.getSecretKey());
+        }
         boolean flag = ossConfigMapper.lambda()
             .set(ObjectUtil.isNull(config.getPrefix()), SysOssConfig::getPrefix, "")
             .set(ObjectUtil.isNull(config.getRegion()), SysOssConfig::getRegion, "")
@@ -166,11 +208,18 @@ public class SysOssConfigServiceImpl implements ISysOssConfigService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int updateOssConfigStatus(SysOssConfigBo bo) {
-        SysOssConfig sysOssConfig = MapstructUtils.convert(bo, SysOssConfig.class);
+        // 只改状态，不用前端传来的整行数据（SecretKey 在前端是掩码，整行写回会把真实密钥覆盖掉）
+        SysOssConfig current = ossConfigMapper.selectById(bo.getOssConfigId());
+        if (current == null) {
+            throw new ServiceException("对象存储配置不存在");
+        }
+        SysOssConfig sysOssConfig = new SysOssConfig();
+        sysOssConfig.setOssConfigId(current.getOssConfigId());
+        sysOssConfig.setStatus(bo.getStatus());
         int row = ossConfigMapper.lambda().set(SysOssConfig::getStatus, SystemConstants.NO).updateCount();
         row += ossConfigMapper.updateById(sysOssConfig);
         if (row > 0) {
-            SpringUtils.context().publishEvent(OssConfigChangeEvent.useDefault(sysOssConfig.getConfigKey()));
+            SpringUtils.context().publishEvent(OssConfigChangeEvent.useDefault(current.getConfigKey()));
         }
         return row;
     }

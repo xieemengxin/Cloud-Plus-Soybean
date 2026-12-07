@@ -50,7 +50,8 @@ public class GlobalExceptionHandler {
                                                        HttpServletRequest request) {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',不支持'{}'请求", requestURI, e.getMethod());
-        return R.fail(HttpStatus.HTTP_BAD_METHOD, e.getMessage());
+        // 不回显 Spring 的原始报错（会暴露框架和支持的请求方式）
+        return R.fail(HttpStatus.HTTP_BAD_METHOD, "请求方式不支持");
     }
 
     /**
@@ -99,8 +100,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingPathVariableException.class)
     public R<Void> handleMissingPathVariableException(MissingPathVariableException e, HttpServletRequest request) {
         String requestURI = request.getRequestURI();
-        log.error("请求路径中缺少必需的路径变量'{}',发生系统异常.", requestURI);
-        return R.fail(String.format("请求路径中缺少必需的路径变量[%s]", e.getVariableName()));
+        log.error("请求地址'{}',缺少路径变量'{}'", requestURI, e.getVariableName());
+        return R.fail(HttpStatus.HTTP_BAD_REQUEST, "请求参数错误");
     }
 
     /**
@@ -109,8 +110,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public R<Void> handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException e, HttpServletRequest request) {
         String requestURI = request.getRequestURI();
-        log.error("请求参数类型不匹配'{}',发生系统异常.", requestURI);
-        return R.fail(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), e.getRequiredType().getName(), e.getValue()));
+        log.error("请求地址'{}',参数'{}'类型不匹配，要求 {}，输入 {}", requestURI, e.getName(),
+            e.getRequiredType() == null ? null : e.getRequiredType().getName(), e.getValue());
+        // 不回显参数名、Java 类型名和输入值（会暴露后端语言和框架）
+        return R.fail(HttpStatus.HTTP_BAD_REQUEST, "请求参数格式错误");
     }
 
     /**
@@ -232,7 +235,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ExpressionException.class)
     public R<Void> handleSpelException(ExpressionException e, HttpServletRequest request) {
         log.error("请求地址'{}'，SpEL解析异常: {}", request.getRequestURI(), e.getMessage());
-        return R.fail(HttpStatus.HTTP_INTERNAL_ERROR, "SpEL解析失败：" + e.getMessage());
+        // 不回显表达式内容
+        return R.fail(HttpStatus.HTTP_INTERNAL_ERROR, "服务器内部错误");
     }
 
 }

@@ -17,6 +17,7 @@ import org.dromara.common.core.utils.NetUtils;
 import org.dromara.common.core.utils.ServletUtils;
 import org.dromara.common.core.utils.SpringUtils;
 import org.dromara.common.core.utils.StringUtils;
+import org.dromara.common.satoken.handler.SaTokenExceptionHandler;
 import org.dromara.common.satoken.utils.LoginHelper;
 import org.dromara.gateway.config.properties.IgnoreWhiteProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -91,8 +92,9 @@ public class AuthFilter {
             .setError(e -> {
                 HttpServletResponse response = ServletUtils.getResponse();
                 response.setContentType(SaTokenConsts.CONTENT_TYPE_APPLICATION_JSON);
-                if (e instanceof NotLoginException) {
-                    return SaResult.error(e.getMessage()).setCode(HttpStatus.UNAUTHORIZED);
+                if (e instanceof NotLoginException notLoginException) {
+                    // 只给通用提示，不回显 Sa-Token 的原始报错（里面带令牌值和框架信息）
+                    return SaResult.error(SaTokenExceptionHandler.notLoginMessage(notLoginException)).setCode(HttpStatus.UNAUTHORIZED);
                 }
                 return SaResult.error("认证失败，无法访问系统资源").setCode(HttpStatus.UNAUTHORIZED);
             });
@@ -115,7 +117,8 @@ public class AuthFilter {
             .setError(e -> {
                 HttpServletResponse response = ServletUtils.getResponse();
                 response.setContentType(SaTokenConsts.CONTENT_TYPE_APPLICATION_JSON);
-                return SaResult.error(e.getMessage()).setCode(HttpStatus.UNAUTHORIZED);
+                // 不回显 Sa-Token 的原始报错
+                return SaResult.error("认证失败").setCode(HttpStatus.UNAUTHORIZED);
             });
     }
 

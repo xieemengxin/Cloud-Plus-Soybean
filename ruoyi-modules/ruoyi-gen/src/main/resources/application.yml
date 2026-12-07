@@ -32,3 +32,11 @@ spring:
       - optional:nacos:application-common.yml
       - optional:nacos:datasource.yml
       - optional:nacos:${spring.application.name}.yml
+
+--- # 代码生成开关：会列出所有数据源的库表结构，只在 dev 环境打开；生产环境不要打开（也可以干脆不部署本服务）
+spring:
+  config:
+    activate:
+      on-profile: dev
+gen:
+  enabled: true

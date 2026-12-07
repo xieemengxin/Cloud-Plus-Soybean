@@ -27,6 +27,17 @@ public interface RemoteUserService {
     LoginUser getUserInfo(String username) throws UserException;
 
     /**
+     * 密码登录专用：通过用户名查询密码哈希，用户不存在时返回 null，不判断停用状态。
+     * <p>
+     * 账号是否存在、是否停用都要等密码校验通过之后才能告诉前端，否则报错的差异会暴露账号是否存在（账号枚举）。
+     * 停用状态由调用方在密码正确之后再通过 {@link #getUserInfo(String)} 判断。
+     *
+     * @param username 用户名
+     * @return BCrypt 密码哈希，用户不存在时为 null
+     */
+    String selectPasswordByUserName(String username);
+
+    /**
      * 通过用户id查询用户信息
      *
      * @param userId 用户id

@@ -78,6 +78,21 @@ public class RemoteUserServiceImpl implements RemoteUserService {
     }
 
     /**
+     * 密码登录专用：通过用户名查询密码哈希，用户不存在时返回 null，不判断停用状态
+     *
+     * @param username 用户名
+     * @return BCrypt 密码哈希，用户不存在时为 null
+     */
+    @Override
+    public String selectPasswordByUserName(String username) {
+        SysUser user = DataPermissionHelper.ignore(() -> userMapper.lambda()
+            .select(SysUser::getUserId, SysUser::getPassword)
+            .eq(SysUser::getUserName, username)
+            .one());
+        return ObjectUtil.isNull(user) ? null : user.getPassword();
+    }
+
+    /**
      * 通过用户id查询用户信息
      *
      * @param userId 用户id

@@ -1,10 +1,13 @@
 package org.dromara.system.controller.system;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.http.HttpStatus;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.dromara.common.core.domain.PageResult;
 import org.dromara.common.core.domain.R;
+import org.dromara.common.core.utils.StringUtils;
 import org.dromara.common.excel.utils.ExcelBuilder;
 import org.dromara.common.log.annotation.Log;
 import org.dromara.common.log.enums.BusinessType;
@@ -14,6 +17,7 @@ import org.dromara.common.web.core.BaseController;
 import org.dromara.system.domain.bo.SysConfigBo;
 import org.dromara.system.domain.vo.SysConfigVo;
 import org.dromara.system.service.ISysConfigService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,6 +36,12 @@ import java.util.List;
 public class SysConfigController extends BaseController {
 
     private final ISysConfigService configService;
+
+    /**
+     * 所有登录用户都能按键读取的参数（逗号分隔），其余参数需要 system:config:query 权限
+     */
+    @Value("${security.public-config-keys:sys.oss.previewListResource,sys.account.registerUser,sys.account.captchaEnabled}")
+    private String publicConfigKeys;
 
     /**
      * 获取参数配置列表
@@ -71,6 +81,12 @@ public class SysConfigController extends BaseController {
      */
     @GetMapping(value = "/configKey/{configKey}")
     public R<String> getConfigKey(@PathVariable String configKey) {
+        // 原来任何登录用户都能按键读任意参数（初始密码、业务存进参数表的密钥等）。
+        // 现在只有公开键名单里的键对所有登录用户开放，其余要求有参数查询权限。
+        List<String> publicKeys = StringUtils.splitList(StringUtils.deleteWhitespace(publicConfigKeys));
+        if (!publicKeys.contains(configKey) && !StpUtil.hasPermission("system:config:query")) {
+            return R.fail(HttpStatus.HTTP_FORBIDDEN, "没有访问权限，请联系管理员授权");
+        }
         return R.data(configService.selectConfigByKey(configKey));
     }
 

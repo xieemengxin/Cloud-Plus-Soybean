@@ -18,6 +18,14 @@ security:
       - /warm-flow-ui/**
       - /snail-chat/**
       - /api/snail/chat/**
+  # 路径防火墙（GatewayPathFirewallFilter，排在鉴权和路由之前）
+  firewall:
+    # 拒绝 ;、%2e、%2f、%5c、%25、//、.. 这类可绕过路径规则的写法（400）。不建议关闭，开关只在启动时生效
+    enabled: true
+    # 经网关只能访问网关自己的这些 actuator 路径，其余带 actuator 段的路径（含转发到下游的 /system/actuator/**）一律 404
+    actuator-whitelist:
+      - /actuator/health
+      - /actuator/health/**
 
 spring:
   cloud:

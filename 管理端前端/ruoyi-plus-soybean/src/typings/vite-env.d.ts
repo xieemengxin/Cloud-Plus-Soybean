@@ -116,8 +116,8 @@ declare namespace Env {
     readonly VITE_REMEMBER_ME_AES_KEY?: string;
     readonly VITE_APP_ENCRYPT?: CommonType.YesOrNo;
     readonly VITE_HEADER_FLAG?: string;
-    readonly VITE_APP_RSA_PUBLIC_KEY?: string;
-    readonly VITE_APP_RSA_PRIVATE_KEY?: string;
+    /** 接口加密：服务端 X25519 公钥（32 字节，Base64），前端不再放任何私钥 */
+    readonly VITE_APP_API_PUBLIC_KEY?: string;
     readonly VITE_APP_WEBSOCKET: CommonType.YesOrNo;
     readonly VITE_APP_SSE: CommonType.YesOrNo;
   }

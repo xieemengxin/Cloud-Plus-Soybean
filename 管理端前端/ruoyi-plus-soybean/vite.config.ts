@@ -45,6 +45,15 @@ export default defineConfig(configEnv => {
       sourcemap: viteEnv.VITE_SOURCE_MAP === 'Y',
       commonjsOptions: {
         ignoreTryCatch: false
+      },
+      rolldownOptions: {
+        output: {
+          // 产物文件名只用哈希：默认会带上页面模块名（login-xxx.js、druid-xxx.js、swagger-xxx.js），
+          // 等于把后台有哪些页面、用了什么框架直接告诉扫描器
+          entryFileNames: 'assets/[hash].js',
+          chunkFileNames: 'assets/[hash].js',
+          assetFileNames: 'assets/[hash][extname]'
+        }
       }
     }
   };

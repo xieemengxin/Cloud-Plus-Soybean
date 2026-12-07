@@ -2,6 +2,7 @@ package org.dromara.auth.service.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
+import cn.hutool.core.util.IdUtil;
 import cn.hutool.crypto.digest.BCrypt;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +48,11 @@ public class PasswordAuthStrategy implements IAuthStrategy {
     @DubboReference
     private RemoteUserService remoteUserService;
 
+    /**
+     * 账号不存在时用来做一次等价哈希校验的占位哈希（随机值，任何密码都对不上）
+     */
+    private static final String DUMMY_HASH = BCrypt.hashpw(IdUtil.fastSimpleUUID());
+
     @Override
     public LoginVo login(String body, RemoteClientVo client) {
         PasswordLoginBody loginBody = JsonUtils.parseObject(body, PasswordLoginBody.class);
@@ -60,8 +66,22 @@ public class PasswordAuthStrategy implements IAuthStrategy {
         if (captchaProperties.getEnabled()) {
             validateCaptcha(username, code, uuid);
         }
+        // 先只取密码哈希（不存在为 null，不判断停用），账号不存在也按「密码错误」计数和提示，
+        // 并照常做一次哈希校验，让报错和耗时都分辨不出账号是否存在
+        String passwordHash = remoteUserService.selectPasswordByUserName(username);
+        if (passwordHash == null) {
+            // 只记服务端日志，对外和密码错误同一个提示
+            log.info("登录用户：{} 不存在.", username);
+        }
+        loginService.checkLogin(LoginType.PASSWORD, username, () -> {
+            if (passwordHash == null) {
+                BCrypt.checkpw(password, DUMMY_HASH);
+                return true;
+            }
+            return !BCrypt.checkpw(password, passwordHash);
+        });
+        // 密码正确之后才取完整的登录信息；停用状态（user.blocked）在这里才会告知
         LoginUser loginUser = remoteUserService.getUserInfo(username);
-        loginService.checkLogin(LoginType.PASSWORD, username, () -> !BCrypt.checkpw(password, loginUser.getPassword()));
         // 开启 TOTP 两步验证时，密码校验通过后先下发验证会话，动态口令校验通过后再签发 token
         if (totpService.isEnabled()) {
             return totpService.buildTotpStep(loginUser, client);

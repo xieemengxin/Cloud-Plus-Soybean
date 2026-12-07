@@ -3,12 +3,13 @@ import { BACKEND_ERROR_CODE, REQUEST_CANCELED_CODE, createFlatRequest } from '@s
 import { useAuthStore } from '@/store/modules/auth';
 import { localStg, sessionStg } from '@/utils/storage';
 import { getServiceBaseURL } from '@/utils/service';
-import { decryptBase64, decryptWithAes, encryptBase64, encryptWithAes, generateAesKey } from '@/utils/crypto';
-import { decrypt, encrypt } from '@/utils/jsencrypt';
+import { createApiCryptoSession, decryptText, encryptText } from '@/utils/api-crypto';
 import { getAuthorization, handleExpiredRequest, showErrorMsg } from './shared';
 import type { RequestInstanceState } from './type';
 
 const encryptHeader = import.meta.env.VITE_HEADER_FLAG || 'encrypt-key';
+/** 每个加密请求的响应密钥，按请求配置对象保存，请求结束后随对象一起回收 */
+const responseKeys = new WeakMap<object, Uint8Array>();
 const isHttpProxy = import.meta.env.DEV && import.meta.env.VITE_HTTP_PROXY === 'Y';
 const { baseURL } = getServiceBaseURL(import.meta.env, isHttpProxy);
 
@@ -65,12 +66,12 @@ export const request = createFlatRequest(
       // when the backend response code is "0000"(default), it means the request is success
       // to change this logic by yourself, you can modify the `VITE_SERVICE_SUCCESS_CODE` in `.env` file
       if (import.meta.env.VITE_APP_ENCRYPT === 'Y' && response.headers[encryptHeader]) {
-        const keyStr = response.headers[encryptHeader];
-        const data = String(response.data);
-        const base64Str = decrypt(keyStr);
-        const aesKey = decryptBase64(base64Str.toString());
-        const decryptData = decryptWithAes(data, aesKey);
-        response.data = JSON.parse(decryptData);
+        // 响应体是用本次请求会话派生的响应密钥加密的
+        const responseKey = responseKeys.get(response.config);
+        if (!responseKey) {
+          throw new Error('响应解密失败');
+        }
+        response.data = JSON.parse(decryptText(responseKey, String(response.data)));
       }
       return String(response.data.code) === import.meta.env.VITE_SERVICE_SUCCESS_CODE;
     },
@@ -213,16 +214,16 @@ function handleEncrypt(config: InternalAxiosRequestConfig) {
   // 是否需要加密
   const isEncrypt = config.headers?.isEncrypt === 'true';
 
-  if (import.meta.env.VITE_APP_ENCRYPT === 'Y') {
-    // 当开启参数加密
-    if (isEncrypt && (config.method === 'post' || config.method === 'put')) {
-      // 生成一个 AES 密钥
-      const aesKey = generateAesKey();
-      config.headers[encryptHeader] = encrypt(encryptBase64(aesKey));
-      config.data =
-        typeof config.data === 'object'
-          ? encryptWithAes(JSON.stringify(config.data), aesKey)
-          : encryptWithAes(config.data, aesKey);
-    }
+  if (import.meta.env.VITE_APP_ENCRYPT !== 'Y' || !isEncrypt) {
+    return;
+  }
+  // 每次请求临时生成一对 X25519 密钥：请求头放临时公钥，请求体用派生的请求密钥加密；
+  // 后端如果加密响应，用同一次会话派生的响应密钥解密
+  const session = createApiCryptoSession();
+  config.headers[encryptHeader] = session.header;
+  responseKeys.set(config, session.responseKey);
+  if (config.method === 'post' || config.method === 'put') {
+    const plain = typeof config.data === 'object' ? JSON.stringify(config.data) : String(config.data ?? '');
+    config.data = encryptText(session.requestKey, plain);
   }
 }

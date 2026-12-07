@@ -23,12 +23,12 @@ public class ApiDecryptProperties {
     private String headerFlag = "encrypt-key";
 
     /**
-     * 响应加密公钥
+     * 服务端 X25519 公钥（32 字节原始值的 Base64）。可不填；填了会校验和私钥是否一对。
      */
     private String publicKey;
 
     /**
-     * 请求解密私钥
+     * 服务端 X25519 私钥（32 字节原始值的 Base64）。
      */
     private String privateKey;
 

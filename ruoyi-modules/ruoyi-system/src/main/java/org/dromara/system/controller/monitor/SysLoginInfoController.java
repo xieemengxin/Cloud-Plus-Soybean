@@ -17,6 +17,7 @@ import org.dromara.common.web.core.BaseController;
 import org.dromara.system.domain.bo.SysLoginInfoBo;
 import org.dromara.system.domain.vo.SysLoginInfoVo;
 import org.dromara.system.service.ISysLoginInfoService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +35,13 @@ import java.util.List;
 public class SysLoginInfoController extends BaseController {
 
     private final ISysLoginInfoService loginInfoService;
+
+    /**
+     * 是否允许删除、清空审计日志。默认不允许：日志是追查入侵和误操作的依据，后台账号一旦被盗，攻击者第一件事就是删日志。
+     * 确需清理时由运维在数据库层面按保留期处理，或临时配置 {@code security.audit-log.deletable=true}。
+     */
+    @Value("${security.audit-log.deletable:false}")
+    private boolean auditLogDeletable;
 
     /**
      * 获取系统访问记录列表
@@ -64,6 +72,9 @@ public class SysLoginInfoController extends BaseController {
     @Log(title = "登录日志", businessType = BusinessType.DELETE)
     @DeleteMapping("/{infoIds}")
     public R<Void> remove(@PathVariable Long[] infoIds) {
+        if (!auditLogDeletable) {
+            return R.fail("审计日志不允许删除");
+        }
         return toAjax(loginInfoService.deleteLoginInfoByIds(infoIds));
     }
 
@@ -75,6 +86,9 @@ public class SysLoginInfoController extends BaseController {
     @Lock4j
     @DeleteMapping("/clean")
     public R<Void> clean() {
+        if (!auditLogDeletable) {
+            return R.fail("审计日志不允许删除");
+        }
         loginInfoService.cleanLoginInfo();
         return R.ok();
     }

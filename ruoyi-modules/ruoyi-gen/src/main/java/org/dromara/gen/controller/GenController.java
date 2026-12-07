@@ -17,6 +17,7 @@ import org.dromara.common.web.core.BaseController;
 import org.dromara.gen.domain.GenTable;
 import org.dromara.gen.domain.GenTableColumn;
 import org.dromara.gen.service.IGenTableService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,6 +35,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/gen")
+// 代码生成能列出所有数据源的库表结构，生产环境不应该开放：默认关闭，只在 dev 环境打开 gen.enabled=true（见本服务 application.yml）
+@ConditionalOnProperty(prefix = "gen", name = "enabled", havingValue = "true")
 public class GenController extends BaseController {
 
     private final IGenTableService genTableService;

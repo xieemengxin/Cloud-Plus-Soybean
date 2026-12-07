@@ -182,7 +182,13 @@ watch(visible, () => {
           <NInput v-model:value="model.accessKey" placeholder="请输入 AccessKey" />
         </NFormItem>
         <NFormItem label="secretKey" path="secretKey">
-          <NInput v-model:value="model.secretKey" placeholder="请输入秘钥 SecretKey" />
+          <!-- 后端只返回掩码 ******，不改就原样提交，后端沿用原值；改了访问站点或 AccessKey 必须重新填写 -->
+          <NInput
+            v-model:value="model.secretKey"
+            type="password"
+            show-password-on="click"
+            placeholder="请输入秘钥 SecretKey（编辑时不修改请保持 ******）"
+          />
         </NFormItem>
         <NDivider>桶信息</NDivider>
         <NFormItem label="桶名称" path="bucketName">
